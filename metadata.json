@@ -1,0 +1,5 @@
+{
+  "name": "PolyClip Composer",
+  "description": "A 2D vector shape editor allowing vertex manipulation, stroke customization, and image masking/clipping.",
+  "requestFramePermissions": []
+}
