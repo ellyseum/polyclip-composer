@@ -48,5 +48,7 @@ export interface PolyShape {
 export interface Page {
   id: string;
   backgroundImage: HTMLImageElement | null;
+  imageOffset: Point;
+  imageScale: number;
   shapes: PolyShape[];
 }

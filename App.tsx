@@ -9,7 +9,13 @@ import { add } from './utils/geometry';
 
 export default function App() {
   const [pages, setPages] = useState<Page[]>([
-    { id: '1', backgroundImage: null, shapes: [] }
+    { 
+        id: '1', 
+        backgroundImage: null, 
+        imageOffset: { x: 0, y: 0 }, 
+        imageScale: 1, 
+        shapes: [] 
+    }
   ]);
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
   const [editingShapeId, setEditingShapeId] = useState<string | null>(null);
@@ -97,6 +103,8 @@ export default function App() {
         { 
             id: (prev.length + 1).toString(), 
             backgroundImage: null, 
+            imageOffset: { x: 0, y: 0 },
+            imageScale: 1,
             shapes: [] 
         }
     ]);
@@ -106,10 +114,13 @@ export default function App() {
   const handlePrevPage = () => setCurrentPageIndex(p => Math.max(0, p - 1));
   const handleNextPage = () => setCurrentPageIndex(p => Math.min(pages.length - 1, p + 1));
 
-  const handlePageBackgroundChange = (img: HTMLImageElement | null) => {
-    const newPages = [...pages];
-    newPages[currentPageIndex] = { ...currentPage, backgroundImage: img };
-    setPages(newPages);
+  const handleUpdatePage = (updates: Partial<Page>) => {
+    setPages(prev => {
+        const newPages = [...prev];
+        // Ensure we preserve existing properties like shapes
+        newPages[currentPageIndex] = { ...newPages[currentPageIndex], ...updates };
+        return newPages;
+    });
   };
 
   const handleCreateShape = (rect: { x: number, y: number, w: number, h: number }) => {
@@ -217,6 +228,22 @@ export default function App() {
       setEditingShapeId(null);
   };
 
+  const handleLoadProject = (newPages: Page[]) => {
+      // Reset history when loading a new project
+      setHistory([]);
+      setFuture([]);
+      // Ensure all loaded pages have necessary new fields if missing from JSON
+      const sanitizedPages = newPages.map(p => ({
+          ...p,
+          imageOffset: p.imageOffset || { x: 0, y: 0 },
+          imageScale: p.imageScale || 1
+      }));
+      setPages(sanitizedPages);
+      setCurrentPageIndex(0);
+      setEditingShapeId(null);
+      setSelectedShapeId(null);
+  };
+
   // --- Shape Modification Handlers ---
   
   const updateActiveShape = useCallback((updater: (shape: PolyShape) => PolyShape) => {
@@ -317,6 +344,7 @@ export default function App() {
                 onGlobalStyleChange={setGlobalStyle}
                 onBack={handleBackToPage}
                 onInteractionStart={recordHistory}
+                onSwitchShape={handleEditShape}
             />
         ) : (
             <PageView
@@ -332,6 +360,7 @@ export default function App() {
                 onEditShape={handleEditShape}
                 onMoveShape={handleMoveShape}
                 onInteractionStart={recordHistory}
+                onPageUpdate={handleUpdatePage}
             />
         )}
 
@@ -340,7 +369,9 @@ export default function App() {
             <div className="bg-indigo-600 text-white p-1.5 rounded-md shadow-sm">
                 <Scissors size={18} />
             </div>
-            <span className="font-bold text-slate-800">PolyClip Composer</span>
+            <span className="font-bold text-slate-800">
+                {editingShapeId ? "PolyClip Editor" : "PolyClip Composer"}
+            </span>
         </div>
       </div>
 
@@ -358,10 +389,12 @@ export default function App() {
         vertexCount={activeShape?.vertices.length}
         // Page Props
         activePage={currentPage}
-        onPageBackgroundChange={handlePageBackgroundChange}
+        pages={pages}
+        onPageUpdate={handleUpdatePage}
         onEditShape={handleEditShape}
         onRenameShape={handleRenameShape}
         onReorderShapes={handleReorderShapes}
+        onLoadProject={handleLoadProject}
       />
     </div>
   );

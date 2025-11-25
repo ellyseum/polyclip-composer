@@ -1,11 +1,12 @@
 
 import React, { useRef, useState } from 'react';
 import { ShapeStyle, EdgeStyle, SelectionState, Page, PolyShape } from '../types';
-import { Image as ImageIcon, Trash2, Upload, ZoomIn, Layers, PenTool, MousePointer2, FileText, GripVertical, Edit3 } from 'lucide-react';
+import { Image as ImageIcon, Trash2, Upload, ZoomIn, Layers, PenTool, MousePointer2, FileText, GripVertical, Edit3, Save, FolderOpen, Download } from 'lucide-react';
+import { saveImageToDB, saveProjectToJSON, loadProjectFromJSON } from '../utils/storage';
 
 interface SidebarProps {
   mode: 'page' | 'editor';
-  selectedShapeId?: string | null; // Added prop
+  selectedShapeId?: string | null;
   // Editor Props
   globalStyle?: ShapeStyle;
   edgeStyles?: EdgeStyle[];
@@ -18,10 +19,12 @@ interface SidebarProps {
   
   // Page Props
   activePage?: Page;
-  onPageBackgroundChange?: (img: HTMLImageElement | null) => void;
+  pages?: Page[]; // Needed for save
+  onPageUpdate?: (updates: Partial<Page>) => void;
   onEditShape?: (id: string) => void;
   onRenameShape?: (id: string, name: string) => void;
   onReorderShapes?: (fromIndex: number, toIndex: number) => void;
+  onLoadProject?: (pages: Page[]) => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -36,38 +39,60 @@ export const Sidebar: React.FC<SidebarProps> = ({
   vertexCount,
   onInteractionStart,
   activePage,
-  onPageBackgroundChange,
+  pages,
+  onPageUpdate,
   onEditShape,
   onRenameShape,
   onReorderShapes,
+  onLoadProject
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const projectLoadInputRef = useRef<HTMLInputElement>(null);
   const [editingNameId, setEditingNameId] = useState<string | null>(null);
   const [dragOverShapeId, setDragOverShapeId] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       if (onInteractionStart) onInteractionStart();
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const img = new Image();
-        img.onload = () => {
-            if (mode === 'editor' && onGlobalStyleChange && globalStyle) {
-                onGlobalStyleChange({ 
-                    ...globalStyle, 
-                    backgroundImage: img,
-                    imageOffset: { x: 0, y: 0 }, 
-                    imageScale: 1 
-                });
-            } else if (mode === 'page' && onPageBackgroundChange) {
-                onPageBackgroundChange(img);
-            }
-        };
-        img.src = event.target?.result as string;
-      };
-      reader.readAsDataURL(file);
+      
+      try {
+          // 1. Save to DB immediately for persistence
+          const id = await saveImageToDB(file);
+          
+          // 2. Create optimized Object URL
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          
+          img.onload = () => {
+              if (mode === 'editor' && onGlobalStyleChange && globalStyle) {
+                  onGlobalStyleChange({ 
+                      ...globalStyle, 
+                      backgroundImage: img,
+                      imageOffset: { x: 0, y: 0 }, 
+                      imageScale: 1 
+                  });
+              } else if (mode === 'page' && onPageUpdate) {
+                  onPageUpdate({
+                      backgroundImage: img,
+                      imageOffset: { x: 0, y: 0 },
+                      imageScale: 1
+                  });
+              }
+          };
+          
+          // Attach DB ID to element for later serialization
+          img.src = url;
+          img.dataset.dbId = id;
+          
+      } catch (error) {
+          console.error("Failed to save image", error);
+          alert("Failed to process image.");
+      }
     }
+    // Reset input
+    if (e.target) e.target.value = '';
   };
 
   const removeImage = () => {
@@ -75,9 +100,39 @@ export const Sidebar: React.FC<SidebarProps> = ({
     if (fileInputRef.current) fileInputRef.current.value = '';
     if (mode === 'editor' && onGlobalStyleChange && globalStyle) {
         onGlobalStyleChange({ ...globalStyle, backgroundImage: null });
-    } else if (mode === 'page' && onPageBackgroundChange) {
-        onPageBackgroundChange(null);
+    } else if (mode === 'page' && onPageUpdate) {
+        onPageUpdate({ backgroundImage: null });
     }
+  };
+  
+  const handleSaveProject = async () => {
+      if (!pages) return;
+      setIsLoading(true);
+      try {
+        await saveProjectToJSON(pages);
+      } catch (e) {
+        console.error(e);
+        alert("Failed to save project.");
+      } finally {
+        setIsLoading(false);
+      }
+  };
+
+  const handleLoadProject = async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file || !onLoadProject) return;
+      
+      setIsLoading(true);
+      try {
+          const loadedPages = await loadProjectFromJSON(file);
+          onLoadProject(loadedPages);
+      } catch (e) {
+          console.error(e);
+          alert("Failed to load project file.");
+      } finally {
+          setIsLoading(false);
+          if (e.target) e.target.value = '';
+      }
   };
 
   // Drag and Drop Logic for Layers
@@ -102,7 +157,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       const reversedShapes = activePage?.shapes.map((s, i) => ({ shape: s, originalIndex: i })).reverse() || [];
 
       return (
-        <div className="w-full md:w-80 bg-white border-l border-slate-200 p-6 flex flex-col gap-6 shadow-xl z-10 overflow-y-auto h-full">
+        <div className="w-full md:w-80 bg-white border-l border-slate-200 p-6 flex flex-col gap-6 shadow-xl z-10 overflow-y-auto h-full relative">
+            {isLoading && (
+                <div className="absolute inset-0 bg-white/80 z-50 flex items-center justify-center">
+                    <div className="text-indigo-600 font-bold animate-pulse">Processing...</div>
+                </div>
+            )}
+            
             <div>
                 <h2 className="text-xl font-bold text-slate-800 mb-1">Page {activePage?.id}</h2>
                 <p className="text-sm text-slate-500">Configure page & layers</p>
@@ -115,19 +176,49 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 {activePage?.backgroundImage ? (
                      <div className="space-y-4">
                         <div className="relative group rounded-lg overflow-hidden border border-slate-200 bg-slate-50 aspect-[1/2] w-32 mx-auto shadow-sm">
-                            <img src={activePage.backgroundImage.src} alt="bg" className="w-full h-full object-cover" />
+                            <img 
+                                src={activePage.backgroundImage.src} 
+                                alt="bg" 
+                                className="w-full h-full object-cover"
+                                style={{
+                                    objectPosition: `${50 + (activePage.imageOffset?.x || 0)/2}% ${50 + (activePage.imageOffset?.y || 0)/2}%`
+                                }}
+                            />
                             <div className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity gap-2">
                                 <button onClick={removeImage} className="p-2 bg-white rounded-full hover:bg-red-50 text-red-600">
                                     <Trash2 size={16} />
                                 </button>
                             </div>
                         </div>
+                        
+                        <div className="bg-slate-50 rounded-lg p-3 border border-slate-100 space-y-2">
+                            <div className="flex items-center justify-between">
+                                <label className="text-xs font-medium text-slate-500 uppercase flex items-center gap-1">
+                                    <ZoomIn size={12} /> Zoom
+                                </label>
+                                <span className="text-xs text-slate-600 font-mono">{(activePage.imageScale || 1).toFixed(1)}x</span>
+                            </div>
+                            <input
+                                type="range"
+                                min="0.1"
+                                max="4"
+                                step="0.1"
+                                value={activePage.imageScale || 1}
+                                onMouseDown={onInteractionStart}
+                                onChange={(e) => onPageUpdate?.({ imageScale: parseFloat(e.target.value) })}
+                                className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                            />
+                            <p className="text-[10px] text-slate-400 text-center pt-1">
+                                Hold Alt + Drag on background to move
+                            </p>
+                        </div>
+
                         <button onClick={() => fileInputRef.current?.click()} className="w-full py-2 px-4 border border-slate-300 rounded text-sm text-slate-600 hover:bg-slate-50">
                             Change Image
                         </button>
                     </div>
                 ) : (
-                    <button onClick={() => fileInputRef.current?.click()} className="w-full border-2 border-dashed border-slate-300 rounded-lg p-4 flex flex-col items-center gap-2 text-slate-500 hover:bg-indigo-50">
+                    <button onClick={() => fileInputRef.current?.click()} className="w-full border-2 border-dotted border-slate-300 rounded-lg p-4 flex flex-col items-center gap-2 text-slate-500 hover:bg-indigo-50">
                         <ImageIcon size={20} />
                         <span className="text-xs font-medium">Set Background</span>
                     </button>
@@ -136,7 +227,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             
             <hr className="border-slate-100" />
             
-            <div className="flex-1 overflow-hidden flex flex-col">
+            <div className="flex-1 overflow-hidden flex flex-col min-h-[200px]">
                  <h3 className="text-xs font-medium text-slate-500 uppercase mb-3 flex items-center gap-2">
                     <Layers size={14} /> Layers
                  </h3>
@@ -165,7 +256,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                 <div 
                                     draggable
                                     onDragStart={(e) => handleDragStart(e, originalIndex)}
-                                    // Removed onDoubleClick as per request, logic moved to prominent Edit button
                                     className={`
                                         border rounded-lg p-2 mb-2 flex items-center gap-2 group transition-all cursor-default
                                         ${isSelected ? 'bg-indigo-50 border-indigo-200 ring-1 ring-indigo-200 shadow-sm' : 'bg-white border-slate-200 hover:border-indigo-300 hover:shadow-sm'}
@@ -226,6 +316,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         );
                     })}
                  </div>
+            </div>
+            
+            <div className="pt-4 border-t border-slate-200 mt-auto space-y-2">
+                <h3 className="text-xs font-medium text-slate-500 uppercase mb-2">Project</h3>
+                <div className="grid grid-cols-2 gap-2">
+                    <input ref={projectLoadInputRef} type="file" accept=".json" onChange={handleLoadProject} className="hidden" />
+                    
+                    <button 
+                        onClick={handleSaveProject}
+                        className="flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-900 text-white py-2 px-3 rounded-lg text-sm font-medium transition-colors"
+                    >
+                        <Save size={16} /> Save
+                    </button>
+                    
+                    <button 
+                        onClick={() => projectLoadInputRef.current?.click()}
+                        className="flex items-center justify-center gap-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 py-2 px-3 rounded-lg text-sm font-medium transition-colors"
+                    >
+                        <FolderOpen size={16} /> Load
+                    </button>
+                </div>
             </div>
         </div>
       );
@@ -422,7 +533,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </div>
                 </div>
             ) : (
-                <button onClick={() => fileInputRef.current?.click()} className="w-full border-2 border-dashed border-slate-300 rounded-lg p-4 flex flex-col items-center gap-2 text-slate-500 hover:bg-indigo-50">
+                <button onClick={() => fileInputRef.current?.click()} className="w-full border-2 border-dotted border-slate-300 rounded-lg p-4 flex flex-col items-center gap-2 text-slate-500 hover:bg-indigo-50">
                     <ImageIcon size={24} />
                     <span className="text-sm font-medium">Upload Image</span>
                 </button>

@@ -1,4 +1,3 @@
-
 import React, { useRef, useEffect, useState } from 'react';
 import { Point, ShapeStyle, EdgeStyle, SelectionState, PolyShape } from '../types';
 import { distance, closestPointOnSegment, isPointNearLineSegment, isPointInPolygon } from '../utils/geometry';
@@ -16,6 +15,7 @@ interface CanvasEditorProps {
   onGlobalStyleChange: (style: ShapeStyle) => void;
   onBack: () => void;
   onInteractionStart: () => void;
+  onSwitchShape: (shapeId: string) => void;
 }
 
 // Visual constants
@@ -37,7 +37,8 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
   onAddVertex,
   onGlobalStyleChange,
   onBack,
-  onInteractionStart
+  onInteractionStart,
+  onSwitchShape
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -277,6 +278,16 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({
          setIsDragging(true);
          setLastMousePos(pos);
          return;
+    }
+
+    // 4. Check Context Shapes (Switching)
+    // Iterate backwards (assuming later in array = higher z-index in page view logic)
+    for (let i = otherShapes.length - 1; i >= 0; i--) {
+        const s = otherShapes[i];
+        if (s.vertices.length >= 3 && isPointInPolygon(pos, s.vertices)) {
+             onSwitchShape(s.id);
+             return;
+        }
     }
 
     setSelection({ type: 'shape', index: null });

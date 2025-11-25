@@ -17,6 +17,7 @@ interface PageViewProps {
   onEditShape: (shapeId: string) => void;
   onMoveShape: (shapeId: string, delta: Point) => void;
   onInteractionStart: () => void; // For undo history
+  onPageUpdate: (updates: Partial<Page>) => void;
 }
 
 // Fixed coordinate system for the page (1:2 ratio)
@@ -35,19 +36,26 @@ export const PageView: React.FC<PageViewProps> = ({
   onShapeCreate,
   onEditShape,
   onMoveShape,
-  onInteractionStart
+  onInteractionStart,
+  onPageUpdate
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   
   // Interaction State
-  const [interactionMode, setInteractionMode] = useState<'none' | 'drawing' | 'moving'>('none');
+  const [interactionMode, setInteractionMode] = useState<'none' | 'drawing' | 'moving' | 'moving_background'>('none');
   const [activeShapeId, setActiveShapeId] = useState<string | null>(null);
   const [startPos, setStartPos] = useState<Point | null>(null);
   const [currentPos, setCurrentPos] = useState<Point | null>(null);
   const [startDragPos, setStartDragPos] = useState<Point | null>(null);
   const [currentDragDelta, setCurrentDragDelta] = useState<Point | null>(null);
+
+  // Refs for tracking interactive state inside event listeners without closure staleness
+  const startPosRef = useRef<Point | null>(null);
+  const lastMousePosRef = useRef<Point | null>(null);
+  const isSpacePressedRef = useRef(false);
+  const startPageOffsetRef = useRef<Point>({ x: 0, y: 0 });
 
   // Handle Resize to fit page in view
   useEffect(() => {
@@ -69,6 +77,22 @@ export const PageView: React.FC<PageViewProps> = ({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
+  // Track Spacebar State
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+        if (e.code === 'Space') isSpacePressedRef.current = true;
+    };
+    const handleKeyUp = (e: KeyboardEvent) => {
+        if (e.code === 'Space') isSpacePressedRef.current = false;
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    return () => {
+        window.removeEventListener('keydown', handleKeyDown);
+        window.removeEventListener('keyup', handleKeyUp);
+    };
+  }, []);
+
   // Render Loop
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -88,20 +112,29 @@ export const PageView: React.FC<PageViewProps> = ({
         const img = page.backgroundImage;
         const imgRatio = img.width / img.height;
         const pageRatio = PAGE_WIDTH / PAGE_HEIGHT;
-        let dw, dh, dx, dy;
+        let dw, dh;
 
         if (imgRatio > pageRatio) {
             dh = PAGE_HEIGHT;
             dw = dh * imgRatio;
-            dy = 0;
-            dx = (PAGE_WIDTH - dw) / 2;
         } else {
             dw = PAGE_WIDTH;
             dh = dw / imgRatio;
-            dx = 0;
-            dy = (PAGE_HEIGHT - dh) / 2;
         }
-        ctx.drawImage(img, dx, dy, dw, dh);
+
+        const s = page.imageScale || 1;
+        const finalW = dw * s;
+        const finalH = dh * s;
+
+        // Base center position (image centered on page)
+        const baseX = (PAGE_WIDTH - finalW) / 2;
+        const baseY = (PAGE_HEIGHT - finalH) / 2;
+
+        // Apply Offset
+        const x = baseX + (page.imageOffset?.x || 0);
+        const y = baseY + (page.imageOffset?.y || 0);
+
+        ctx.drawImage(img, x, y, finalW, finalH);
     } else {
         // Placeholder grid
         ctx.strokeStyle = '#e2e8f0';
@@ -251,6 +284,7 @@ export const PageView: React.FC<PageViewProps> = ({
 
   const handleMouseDown = (e: React.MouseEvent) => {
     const pos = getPos(e.clientX, e.clientY);
+    lastMousePosRef.current = pos;
     
     // Check if hitting a shape (reverse order for z-index)
     let hitShapeId = null;
@@ -259,6 +293,20 @@ export const PageView: React.FC<PageViewProps> = ({
         if (shape.vertices.length >= 3 && isPointInPolygon(pos, shape.vertices)) {
             hitShapeId = shape.id;
             break;
+        }
+    }
+
+    // Special: Alt Key + Mouse Down on Background = Move Background
+    // Ignore shape clicks if Alt is held, unless we want to support alt+click on shape for something else.
+    // For now, if Alt is held, we assume background manipulation if hitting nothing or hitting background.
+    // Actually, even if hitting a shape, if user wants to move page BG, Alt is a good override.
+    if (e.altKey) {
+        if (page.backgroundImage) {
+            onInteractionStart();
+            setInteractionMode('moving_background');
+            startPosRef.current = pos; // reuse for delta calc
+            startPageOffsetRef.current = page.imageOffset || { x: 0, y: 0 };
+            return;
         }
     }
 
@@ -279,6 +327,7 @@ export const PageView: React.FC<PageViewProps> = ({
         // Prepare for drawing
         onInteractionStart();
         setInteractionMode('drawing');
+        startPosRef.current = pos;
         setStartPos(pos);
         setCurrentPos(pos);
     }
@@ -290,26 +339,57 @@ export const PageView: React.FC<PageViewProps> = ({
 
     const handleWindowMouseMove = (e: MouseEvent) => {
         const pos = getPos(e.clientX, e.clientY);
+        const lastPos = lastMousePosRef.current || pos;
+        const dx = pos.x - lastPos.x;
+        const dy = pos.y - lastPos.y;
+        lastMousePosRef.current = pos;
 
         if (interactionMode === 'drawing') {
             setCurrentPos(pos);
+            
+            // If space is held, move the start position by the mouse delta
+            if (isSpacePressedRef.current && startPosRef.current) {
+                const newStart = { 
+                    x: startPosRef.current.x + dx, 
+                    y: startPosRef.current.y + dy 
+                };
+                startPosRef.current = newStart;
+                setStartPos(newStart);
+            }
         } else if (interactionMode === 'moving' && startDragPos) {
             const delta = sub(pos, startDragPos);
             setCurrentDragDelta(delta);
+        } else if (interactionMode === 'moving_background') {
+            // Apply delta to page offset
+            // We use startPosRef as the 'start drag point' effectively
+            // But here we are processing delta per frame is fine if we update React state, 
+            // but for smoother perf, we might want to accumulate delta relative to start.
+            // Let's use the accumulated approach similar to shape moving but update state directly here
+            // because background doesn't have a ghost mode, it updates live.
+            
+            if (startPosRef.current) {
+                // Calculate total delta from start
+                const totalDx = pos.x - startPosRef.current.x;
+                const totalDy = pos.y - startPosRef.current.y;
+                
+                onPageUpdate({
+                    imageOffset: {
+                        x: startPageOffsetRef.current.x + totalDx,
+                        y: startPageOffsetRef.current.y + totalDy
+                    }
+                });
+            }
         }
     };
 
     const handleWindowMouseUp = (e: MouseEvent) => {
-        if (interactionMode === 'drawing' && startPos && currentPos) {
-            // Need to get latest currentPos from the event if needed, but state is usually fresh enough or we rely on the visual final render
-            // Re-calc final rect based on last known mouse pos (passed via event or state)
-            // Using state is safer for React, but verify update batching.
-            // Let's recalculate from event to be precise.
+        if (interactionMode === 'drawing' && startPosRef.current) {
             const endPos = getPos(e.clientX, e.clientY);
-            const x = Math.min(startPos.x, endPos.x);
-            const y = Math.min(startPos.y, endPos.y);
-            const w = Math.abs(endPos.x - startPos.x);
-            const h = Math.abs(endPos.y - startPos.y);
+            const start = startPosRef.current;
+            const x = Math.min(start.x, endPos.x);
+            const y = Math.min(start.y, endPos.y);
+            const w = Math.abs(endPos.x - start.x);
+            const h = Math.abs(endPos.y - start.y);
 
             if (w > 20 && h > 20) {
                 onShapeCreate({ x, y, w, h });
@@ -338,7 +418,7 @@ export const PageView: React.FC<PageViewProps> = ({
         window.removeEventListener('mousemove', handleWindowMouseMove);
         window.removeEventListener('mouseup', handleWindowMouseUp);
     };
-  }, [interactionMode, startPos, startDragPos, activeShapeId, scale]); // Dependencies needed for calculations
+  }, [interactionMode, startDragPos, activeShapeId, scale]); 
 
   const handleDoubleClick = (e: React.MouseEvent) => {
       const pos = getPos(e.clientX, e.clientY);
@@ -367,11 +447,13 @@ export const PageView: React.FC<PageViewProps> = ({
                 ref={canvasRef}
                 width={PAGE_WIDTH}
                 height={PAGE_HEIGHT}
-                className={`w-full h-full ${interactionMode === 'moving' ? 'cursor-grabbing' : 'cursor-crosshair'}`}
+                className={`w-full h-full ${
+                    interactionMode === 'moving' || interactionMode === 'moving_background' ? 'cursor-grabbing' : 'cursor-crosshair'
+                }`}
                 onMouseDown={handleMouseDown}
                 onDoubleClick={handleDoubleClick}
             />
-            {page.shapes.length === 0 && interactionMode === 'none' && (
+            {page.shapes.length === 0 && interactionMode === 'none' && !page.backgroundImage && (
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-40">
                     <div className="text-center">
                         <p className="text-2xl font-bold text-slate-400">Empty Page</p>
