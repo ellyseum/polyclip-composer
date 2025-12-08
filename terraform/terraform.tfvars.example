@@ -1,0 +1,21 @@
+# =============================================================================
+# Terraform Variables Example
+# Copy to terraform.tfvars and fill in your values
+# =============================================================================
+
+# GCP Project ID (required)
+project_id = "your-gcp-project-id"
+
+# GCP Region for deployment
+region = "us-central1"
+
+# Docker image (set by Makefile, but can override here)
+# docker_image = "gcr.io/your-project/polyclip-composer:latest"
+
+# Service scaling configuration
+min_instances = 0   # Scale to zero when idle (cost savings)
+max_instances = 10  # Maximum concurrent instances
+
+# Resource allocation per instance
+cpu    = "1"
+memory = "512Mi"
