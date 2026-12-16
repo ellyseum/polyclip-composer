@@ -72,13 +72,8 @@ clean: ## Clean build artifacts
 .PHONY: docker-build
 docker-build: ## Build Docker image for linux/amd64
 	@echo "$(CYAN)Building Docker image...$(NC)"
-	@if [ -z "$(GEMINI_API_KEY)" ]; then \
-		echo "$(RED)Error: GEMINI_API_KEY is not set$(NC)"; \
-		exit 1; \
-	fi
 	docker build \
 		--platform linux/amd64 \
-		--build-arg GEMINI_API_KEY=$(GEMINI_API_KEY) \
 		-t $(APP_NAME):$(DOCKER_TAG) \
 		-t $(APP_NAME):$(DOCKER_LATEST) \
 		.

@@ -19,17 +19,12 @@ RUN apk add --no-cache python3 make g++
 COPY package*.json ./
 
 # Install all dependencies (including devDependencies for build)
-# Use npm install since package-lock.json may not exist
-RUN npm install --legacy-peer-deps
+RUN npm ci
 
 # Copy source files
 COPY . .
 
 # Build the Vite application for production
-# Note: GEMINI_API_KEY is baked in at build time via Vite's define
-ARG GEMINI_API_KEY
-ENV GEMINI_API_KEY=${GEMINI_API_KEY}
-
 RUN npm run build
 
 # -----------------------------------------------------------------------------
