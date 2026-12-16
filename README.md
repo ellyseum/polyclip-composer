@@ -1,88 +1,60 @@
-<div align="center">
+# PolyClip Composer
 
-# ✂️ PolyClip Composer
+[![quality](https://github.com/ellyseum/polyclip-composer/actions/workflows/quality.yml/badge.svg)](https://github.com/ellyseum/polyclip-composer/actions/workflows/quality.yml)
+[![License: MIT](https://img.shields.io/github/license/ellyseum/polyclip-composer)](LICENSE)
+[![Node](https://img.shields.io/badge/node-%3E%3D20-339933)](package.json)
+[![React](https://img.shields.io/badge/React-19-61DAFB)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6)](https://www.typescriptlang.org/)
 
-**A powerful 2D vector shape editor for creating polygon masks with image clipping, vertex manipulation, and per-edge stroke customization.**
+A browser-based 2D polygon editor: draw shapes, drag and add vertices, style each edge, and use a shape as a mask to clip a background image. Projects save to JSON, and the app ships with a Dockerfile and Terraform for Cloud Run.
 
-[![React](https://img.shields.io/badge/React-19.2-61DAFB?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Vite](https://img.shields.io/badge/Vite-6.2-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vitejs.dev/)
-[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=flat-square&logo=docker&logoColor=white)](https://docker.com/)
-[![GCP](https://img.shields.io/badge/GCP-Cloud%20Run-4285F4?style=flat-square&logo=googlecloud&logoColor=white)](https://cloud.google.com/run)
-[![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square)](http://makeapullrequest.com)
-[![Version](https://img.shields.io/badge/version-1.0.0-blue?style=flat-square)](package.json)
+## Features
 
+- **Vertex manipulation**: click and drag vertices to reshape polygons
+- **Per-edge styling**: stroke color, width, and transparency for each edge
+- **Image clipping**: use a polygon as a mask over a background image
+- **Multiple pages**: several canvases in one project
+- **Layers**: drag-and-drop reordering and renaming
+- **Undo/redo**: `Ctrl+Z` / `Ctrl+Shift+Z` (or `⌘` on Mac)
+- **Save/load**: export a project to JSON and reload it
+- **Background images**: zoom and pan on pages and shapes
 
-[Features](#-features) • [Quick Start](#-quick-start) • [Usage](#-usage) • [Deployment](#-deployment) • [Development](#-development) • [Contributing](#-contributing)
+## Quick start
 
-</div>
-
----
-
-## ✨ Features
-
-- **🎯 Vertex Manipulation** — Click and drag vertices to reshape polygons with precision
-- **✏️ Per-Edge Styling** — Customize stroke color, width, and transparency for each edge individually
-- **🖼️ Image Clipping** — Use polygon shapes as masks to clip background images
-- **📄 Multi-Page Support** — Create and manage multiple pages/canvases in a single project
-- **📑 Layer Management** — Organize shapes with drag-and-drop reordering and rename support
-- **↩️ Undo/Redo** — Full history support with `Ctrl+Z` / `Ctrl+Shift+Z` (or `⌘` on Mac)
-- **💾 Project Save/Load** — Export projects to JSON and reload them anytime
-- **🎨 Background Images** — Add, zoom, and pan background images on pages and shapes
-- **➕ Add Vertices** — Click on edges to insert new vertices for complex shapes
-- **🐳 Docker Ready** — Production-ready containerization for cloud deployment
-- **☁️ GCP Cloud Run** — One-command deployment with Terraform infrastructure
-
----
-
-## 🚀 Quick Start
-
-### Prerequisites
-
-- [Node.js](https://nodejs.org/) v18+ 
-- [npm](https://npmjs.com/) or [yarn](https://yarnpkg.com/)
-- (Optional) [Docker](https://docker.com/) for containerization
-- (Optional) [Terraform](https://terraform.io/) + [gcloud CLI](https://cloud.google.com/sdk) for GCP deployment
-
-### Installation
+Prerequisites: [Node.js](https://nodejs.org/) 20 or newer. Docker, Terraform and the gcloud CLI are only needed for deployment.
 
 ```bash
-# Clone the repository
 git clone https://github.com/ellyseum/polyclip-composer.git
 cd polyclip-composer
-
-# Install dependencies
-npm install
-
-# Copy environment template
-cp .env.example .env
-
-# Start development server
+npm ci
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+Open [http://localhost:3000](http://localhost:3000). The editor runs entirely in the browser; no API key is needed.
 
-### Environment Variables
+Other scripts: `npm run build` (production bundle in `dist/`), `npm run preview`, `npm run typecheck`.
+
+### Environment variables (deployment only)
+
+Copy `.env.example` to `.env` for the Makefile deployment targets.
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `GEMINI_API_KEY` | Yes | Google Gemini API key ([get one here](https://aistudio.google.com/app/apikey)) |
 | `GCP_PROJECT_ID` | For deploy | Your GCP project ID |
 | `GCP_REGION` | For deploy | GCP region (default: `us-central1`) |
+| `DOCKER_REGISTRY` | For deploy | Image registry host (default: `gcr.io`) |
 | `PORT` | No | Server port (default: `3000`) |
 
 ---
 
-## 📖 Usage
+## Usage
 
 ### Creating Shapes
 
-1. **Draw a new shape** — Click and drag on the canvas to create a rectangular polygon
-2. **Edit vertices** — Click on a shape to select it, then click "Edit" or double-click to enter vertex editing mode
-3. **Add vertices** — Click on any edge to insert a new vertex at that point
-4. **Delete vertices** — Select a vertex and press `Delete` or `Backspace`
+1. **Draw a new shape**: Click and drag on the canvas to create a rectangular polygon
+2. **Edit vertices**: Click on a shape to select it, then click "Edit" or double-click to enter vertex editing mode
+3. **Add vertices**: In vertex editing mode, `Ctrl/⌘` + click on an edge to insert a new vertex at that point
+4. **Delete vertices**: Select a vertex and press `Delete` or `Backspace`
 
 ### Styling Shapes
 
@@ -95,10 +67,10 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ### Managing Pages & Layers
 
-- **Add page** — Click the `+` button in the page navigator
-- **Switch pages** — Use arrow buttons or page indicators
-- **Reorder layers** — Drag shapes in the Layers panel to change z-order
-- **Rename shapes** — Click the edit icon next to shape names
+- **Add page**: Click the `+` button in the page navigator
+- **Switch pages**: Use arrow buttons or page indicators
+- **Reorder layers**: Drag shapes in the Layers panel to change z-order
+- **Rename shapes**: Click the edit icon next to shape names
 
 ### Keyboard Shortcuts
 
@@ -111,12 +83,12 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ### Save & Load Projects
 
-- **Save** — Click the save icon to download your project as a `.json` file
-- **Load** — Click the folder icon to load a previously saved project
+- **Save**: Click the save icon to download your project as a `.json` file
+- **Load**: Click the folder icon to load a previously saved project
 
 ---
 
-## 🐳 Deployment
+## Deployment
 
 ### Docker (Local)
 
@@ -169,9 +141,9 @@ make test-gcp
 
 The Terraform configuration provisions:
 
-- **Cloud Run Service** — Serverless container hosting with auto-scaling
-- **IAM Bindings** — Public access for the web application
-- **Container Registry** — Docker image storage
+- **Cloud Run Service**: Serverless container hosting with auto-scaling
+- **IAM Bindings**: Public access for the web application
+- **Container Registry API**: enabled so the image can be pushed
 
 Configuration options in `terraform/terraform.tfvars`:
 
@@ -184,16 +156,16 @@ memory        = "512Mi"
 
 ---
 
-## 🛠️ Development
+## Development
 
 ### Tech Stack
 
 | Technology | Purpose |
 |------------|---------|
-| [React 19](https://react.dev/) | UI framework with hooks |
+| [React 19](https://react.dev/) | UI framework |
 | [TypeScript 5.8](https://www.typescriptlang.org/) | Type-safe development |
-| [Vite 6](https://vitejs.dev/) | Fast build tooling & HMR |
-| [Lucide React](https://lucide.dev/) | Beautiful icon library |
+| [Vite 6](https://vitejs.dev/) | Build tooling and dev server |
+| [Lucide React](https://lucide.dev/) | Icon library |
 | [IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API) | Client-side image storage |
 | [Docker](https://docker.com/) | Containerization |
 | [Terraform](https://terraform.io/) | Infrastructure as Code |
@@ -208,6 +180,7 @@ polyclip-composer/
 ├── index.tsx                  # React entry point
 ├── vite.config.ts             # Vite configuration
 ├── Dockerfile                 # Production Docker image
+├── LICENSE
 ├── Makefile                   # Build & deploy automation
 ├── components/
 │   ├── CanvasEditor.tsx       # Vertex/edge editing canvas
@@ -227,60 +200,27 @@ polyclip-composer/
 
 ### Coding Guidelines
 
-1. **TypeScript** — Use strict types; avoid `any`
-2. **Components** — Prefer functional components with hooks
-3. **State** — Keep state lifted to `App.tsx`; pass down via props
-4. **Styling** — Use Tailwind CSS classes inline
-5. **Canvas** — Use 2D canvas context for all drawing operations
+1. **TypeScript**: Use strict types; avoid `any`
+2. **Components**: Prefer functional components with hooks
+3. **State**: Keep state lifted to `App.tsx`; pass down via props
+4. **Styling**: Use Tailwind CSS classes inline (Tailwind is loaded from its CDN script in `index.html`)
+5. **Canvas**: Use 2D canvas context for all drawing operations
 
 ### Running Tests
 
 ```bash
-# All tests
-make test-all
+# Type check
+npm run typecheck
 
-# Docker tests only
+# Docker integration tests (builds and runs the container; needs Docker)
 make test-docker
 
-# GCP tests (requires deployment)
+# GCP integration tests (requires a deployed service)
 make test-gcp
 ```
 
 ---
 
-## 🤝 Contributing
+This repository does not accept outside contributions; issues are welcome.
 
-Contributions are welcome! Please read our coding guidelines above.
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-### Commit Messages
-
-Follow [Conventional Commits](https://conventionalcommits.org/):
-
-```
-feat: add new polygon tool
-fix: resolve canvas rendering issue
-docs: update deployment guide
-chore: bump dependencies
-```
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
-
----
-
-<div align="center">
-
-**Made with ❤️ using React + TypeScript**
-
-[⬆ Back to top](#-polyclip-composer)
-
-</div>
+Licensed under the MIT License; see [LICENSE](LICENSE). Author: [Jocelyn Ellyse](https://github.com/ellyseum).
